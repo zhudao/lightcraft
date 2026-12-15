@@ -937,7 +937,9 @@ fn cancel_label(dlg: &Dialog, sam: &SamState) -> &'static str {
 fn ok_label(app: &LightcraftApp, dlg: &Dialog, informational: bool, sam: &SamState) -> String {
     match dlg {
         Dialog::Import { opts } => import_ok_label(opts),
-        Dialog::Export { .. } => photos_ok_label("Export", app.session.selection.ids.len().max(1)),
+        Dialog::Export { photos, .. } => {
+            photos_ok_label("Export", photos.as_ref().map_or_else(|| app.session.selection.ids.len().max(1), |(_, ids)| ids.len()))
+        }
         Dialog::SamModel { .. } => sam_ok_label(dlg, sam).to_string(),
         _ => fixed_ok_label(app, dlg, informational).to_string(),
     }
@@ -1899,13 +1901,14 @@ fn new_album_body(app: &mut LightcraftApp, ui: &mut egui::Ui, confirm: &mut bool
     use craft::ui::contract::{Bind, Props as _, Show as _};
     // Respect an explicit native presentation scope without changing the
     // installed generic dialog's supported-SDK default.
-    let Dialog::NewAlbum { name, folder, include_selected, .. } = dlg else {
+    let Dialog::NewAlbum { name, folder, include_selected, ids, .. } = dlg else {
         return;
     };
     if new_album_name_field(ui, name) {
         *confirm = true;
     }
-    if !*folder && !app.session.selected().is_empty() {
+    // a pin's photos replace the selection, so the checkbox would do nothing
+    if !*folder && ids.is_none() && !app.session.selected().is_empty() {
         ui.add_space(6.0);
         let mut candidate_include = *include_selected;
         let shown = Checkbox::new(Bind::bound(&mut candidate_include))
