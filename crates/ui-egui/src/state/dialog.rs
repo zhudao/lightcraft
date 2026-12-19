@@ -229,6 +229,13 @@ pub enum Dialog {
     SystemInfo {
         rows: Vec<(String, String)>,
     },
+    /// Help ▸ Report a Bug… (#1015): the choices, and the logs found when it opened.
+    ReportBug {
+        opts: crate::bug_report::ReportOptions,
+        /// The System Info rows when it opened: what the preview shows is what the report holds.
+        rows: Vec<(String, String)>,
+        logs: Vec<crate::bug_report::LogInfo>,
+    },
     /// Every metadata field of a photo's file (`photo.allMetadata`), filtered by `search`.
     AllMetadata {
         title: String,
@@ -333,6 +340,9 @@ pub enum Dialog {
         location: String,
         /// "Don't ask again (always merge into the open library)".
         dont_ask: bool,
+        /// Counts and original formats chosen in the file type picker.
+        #[serde(default)]
+        file_types: Box<crate::lightroom_destination::FileTypePicker>,
         /// `Session::library_generation` when the window opened.
         generation: u64,
         /// The other catalogs chosen with this one, imported after it into the same library once the window
