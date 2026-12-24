@@ -2,6 +2,127 @@
 
 ## Unreleased
 
+### Recent Keywords keep their numbers after a restart
+- Adding a keyword with Alt+1…9 (⌥1…9 on macOS) from Recent Keywords left it under the same number until LightCraft
+  was closed, but the saved list had it moved to number 1. Quitting soon after and starting again could find the
+  keywords under different numbers than before. Now Recent Keywords come back in the order they were left in.
+
+### Sync and Paste switch HDR off
+- Sync Settings, Copy and Paste, and Paste Settings from Previous with the **Light** group now switch HDR off on
+  a photo when the photo the settings come from has HDR off. Before, the target took the Light sliders but stayed
+  an HDR edit, though Auto Sync already switched it off. Presets are unchanged: one made from a photo without HDR
+  leaves HDR as it is.
+
+### Long-named slideshow templates import a second time
+- Importing a slideshow template with a long name (about 60 characters or more), when a template of that name is
+  already there, now adds it as a copy ending in " (2)", " (3)"… like any other. Before, the import was refused
+  with "too many templates named …". The copy's name is shortened to at most 64 characters, number included.
+
+### Export Slideshow's running time rolls over to the next minute
+- The Export Slideshow dialog could show a running time of "0:60", for example for 17 photos at 3.5 seconds each.
+  It now shows "1:00".
+
+### Misspelled print colour settings are refused
+- `print.set` and imported print templates now refuse an unknown name inside `job.color`, such as `sixteenbit` for
+  `sixteenBit`, as they already did in every other section. Before, it was ignored and the command reported success.
+  Names inside `job.color.profile` are still not checked.
+
+### Full screen stops loading map tiles
+- Opening the full-screen preview or a slideshow over a map no longer leaves the map's queued tiles
+  downloading behind the photo: they are dropped a moment after the photo opens. A download already under way
+  may still finish. The dropped tiles load again when the map is back on screen.
+
+### A Location changed in another app is read from the sidecar
+- **Read Metadata from File**, import and folder synchronisation now take a photo's **Location** from the sidecar's
+  standard property (`Iptc4xmpCore:Location`). Before, when another app had changed it, LightCraft kept the value it
+  had saved itself, and the next save wrote that old value back over the other app's.
+
+### Rotated JPEG XL photos get the right size
+- A JPEG XL photo stored turned a quarter (a portrait saved sideways, say) was catalogued with its width and height
+  swapped, though it showed upright: the size read as landscape and a smart album on aspect ratio filed it on the
+  wrong side. New imports get the upright size. A photo imported before keeps the old size until its file
+  is read again (Reload from Disk).
+
+### Drag over the photo to pick a range of colours
+- With a Color Range mask's eyedropper, drag a rectangle over the photo to pick the colours under it, up to eight at
+  a time. A click still picks one colour, ⇧ adds to the samples (a ⇧-drag leaves out colours already picked), and Esc
+  gives up a rectangle while you drag. Picking from the photo now goes up to 64 samples (before, five). Agents: `mask.sampleColor` takes
+  `x2` and `y2`, the opposite corner of the rectangle (issue #6532).
+
+### The Keyword List follows a keyword renamed in the sidebar
+- Renaming a keyword from the left panel's Keywords section (right-click → **Rename Keyword…**) left the Keyword
+  List in the right panel on the old name: the renamed level folded shut, nothing was picked any more, **−** went
+  grey and **+** no longer offered to put the new keyword inside the picked one. Now the pick and the open levels
+  move with the keyword, as they do when it is renamed in the Keyword List itself.
+
+### Move the Vectorscope and Waveform where you want them
+- Each scope's settings menu can move it to its own column, below the photo view or into a floating window, and back
+  under the histogram. A scope in its own panel grows with the panel and stays up with any tool open. Its place is
+  remembered. For agents and scripts, the new `view.scopePlace` command does the same.
+  If you save settings in an older version, the scopes return to the histogram when you upgrade again.
+
+### View > Before/After ticks the Top/Bottom layouts
+- Before/After Top/Bottom and Before/After Split Top/Bottom now have a check mark in the menu while they are on, as
+  the other two layouts do.
+
+### Saved locations count library photos only
+- For agents and scripts, a saved location's `photos` count and the ids from `map.location.photos` and
+  `map.folder.photos` (without `inView`) no longer include photos that were only browsed in Local and never added to
+  the library. A location folder's `photos` count follows. `inView` still counts the photos in view, so it can be the
+  larger of the two while a Local folder is shown. The Saved Locations panel is unchanged.
+
+### Delete All Masks in the Masks panel
+- Right-click a mask in the Masks panel and choose **Delete All Masks** (right under Delete Mask) to remove every mask
+  of the photo at once, for example after trying several AI masks. It is one undo step, so Undo brings all of them
+  back (issue #2466).
+
+### Move Files to Trash from automation
+- `photo.trashFiles` removes the selected photos or the photos named in `ids` from the library and moves
+  their files and unshared XMP sidecars to the system Trash. This runs immediately, without a confirmation.
+  To do the same for all photos in Recently Deleted, use `library.emptyRecentlyDeleted {"files": "trash"}`.
+  Empty Recently Deleted still keeps files on disk by default.
+- If a file needs to move and its disk has no Trash, the photo and file stay in place and the result lists
+  the photo ID in `noTrash`. A file shared with a photo that stays in the library stays on disk, so the
+  selected photo's record can be removed without appearing in `noTrash`. Passing `"noTrash": "delete"`
+  explicitly allows permanent erasure on those disks. Undo can restore the library records and recover
+  files still available in the Trash. It cannot recover erased files. Where the system cannot tell in
+  advance that a disk has no Trash (as on Linux), the first `"noTrash": "delete"` call erases nothing: it
+  returns the photo in `noTrash` with a `retryOf`, and erasing needs a second call with that report.
+- To retry `photo.trashFiles`, pass the approved photo IDs in `ids` together with the report's
+  `retryOf` value and `"noTrash": "delete"`. The report does not select the photos for you.
+- For Empty Recently Deleted, pass `retryOf` with `"files": "trash"` and `"noTrash": "delete"` to
+  target only reported photos still in the bin. Without `retryOf`, the entire current bin is targeted.
+- If a file was replaced or relinked between attempts, check `changedOriginals` in the result. Verify
+  each listed photo's current file and get fresh approval before retrying. After restarting LightCraft,
+  request a new `noTrash` list before allowing permanent deletion.
+- `sidecarsLeft` reports XMP sidecars left behind for originals that moved or were erased. Sidecars stay
+  on disk after permanent erasure, when another photo needs them, or when the sidecar move fails.
+  If an original's move fails, its sidecars stay with it.
+- If Undo cannot put a file back, run Redo, clear the obstruction at the original path, then run Undo
+  again. If a new edit discarded Redo, or a failed command left a restore pending outside history,
+  clear the obstruction and run `library.retryTrashRestores` in the same session. A pending XMP
+  sidecar stays in the Trash until the retry can verify the original at its old path.
+- Restore requests do not survive a restart. After an interruption, check the system Trash for missing
+  originals and sidecars and put them back manually before repeating cleanup.
+- Keep other programs from changing files during permanent deletion. The identity check and removal
+  are separate operations. If catalog removal unexpectedly fails after erasure, the error identifies
+  the erased originals. `library.lastFailedTrashCommit` lists their IDs, paths and whether each record
+  was removed. Neither Undo nor the system Trash can recover permanently erased files.
+- A home Trash that is a symbolic link you own is used where it leads, if that folder is yours and private
+  (or inside a private folder of yours). It takes only files on the disk it leads to; a file on another
+  disk, including the disk the link itself is on, uses that disk's own Trash. `files/`, `info/` and a
+  disk's own Trash must not be links.
+- An external disk can use its own Trash even when the home Trash cannot be created. Moving files to
+  the Trash is unavailable on Windows and in the browser.
+
+### Fewer file checks for the Missing Photos count
+- With My Photos open, LightCraft checks library files in the background and updates the count as files
+  disappear or return. It checks new and moved files as they change. Rating a photo, adding a keyword or
+  changing an album no longer triggers another scan of the whole library.
+- Full checks start when you open a library and resume five minutes after the previous round ends.
+  They pause during imports, import review scans, folder synchronization and Local folder listings.
+  Switching libraries stops the previous library’s check.
+
 ### See what the White Balance Selector is about to pick
 - While the selector is armed, a loupe beside the pointer (or the keyboard cursor) magnifies the pixels it would
   sample and shows their red, green and blue in percent with the current white balance applied, so a neutral spot
@@ -14,6 +135,11 @@
   Luminance. Its tint already showed on photos imported with one, but the panel had no way to see or change it. A dot on
   the tab marks a photo whose Global saturation or luminance is not zero, and an eye-off mark on it shows while the
   Global eye hides that wheel for viewing, so the tab says so from 3-Way too (issue #6521).
+
+### `lightcraft-cli merge` stops when a file can't be read
+- `lightcraft-cli merge hdr`, `panorama` and `hdr-panorama` now stop with an error that names each file that could
+  not be read, and write nothing. Before, they merged the files that were left and reported success, so a bracket
+  or panorama could be missing a frame without a word. `hdr-batch` is unchanged.
 
 ### Edit In opens the copies it made when a later photo fails
 - When Edit In ran on several photos and one of them could not get its copy (a full disk, a file that is gone), the
@@ -218,6 +344,12 @@
   “Archive”. Edit → Undo moves it back. When library photos went with the folder, it adds “Photos: 12”. The Folders
   tree and Local show the same message, which replaces “Moved; 12 photo(s) relinked” in both. The new message is
   English until its translations are added.
+
+### Explicit export paths honor the conflict policy
+- An export to a single `path` now uses the same `unique`, `skip` or `overwrite` policy as a destination folder,
+  including a preset's saved policy. Unique keeps existing files and chooses a numbered name in the requested
+  folder. An Original export's image and XMP keep the same basename. Read `files[].path` for the chosen destination.
+  An explicit path naming a catalogued original, its sidecar or a folder is refused under every policy.
 
 ### Save or read the metadata of a whole folder from a script
 - `folder.saveMetadata {path}` and `folder.readMetadata {path}` (CLI and MCP) do what Save Metadata to File and Read

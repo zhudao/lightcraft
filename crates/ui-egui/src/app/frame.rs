@@ -37,6 +37,10 @@ impl LightcraftApp {
             // worker fills: a sleeping NAS or a dropped share never stalls a frame
             let repaint = ctx.clone();
             self.session.media.availability.run_in_background(std::sync::Arc::new(move || repaint.request_repaint()));
+            // …which gives way to the file work of an import, a scan, a Synchronize Folder and the Local view's
+            // listings: one share, one stream of reads. The task guards decide, so a task that ends, fails or
+            // panics lets go; a listing hung on a dead mount holds the sweep back until it returns.
+            self.session.media.availability.sweep_yields_to(crate::clock::sweep_gives_way(self.session.activity.clone(), ctx));
             let repaint = ctx.clone();
             self.session.media.smart_availability.run_in_background(std::sync::Arc::new(move || repaint.request_repaint()));
             self.styled = true;
@@ -144,10 +148,10 @@ impl LightcraftApp {
             ctx.request_repaint();
         }
         self.ui.scope_region = self.ui.scope_region.for_session(&self.session);
-        if self.ui.right != crate::state::RightPanel::Edit || self.ui.fullscreen || self.ui.scopes.is_empty() {
+        if self.ui.fullscreen || !panels::scopes::area_available(self) {
             self.ui.scope_region.selecting = false;
         }
-        self.renderer.measure_scope = self.ui.scopes.front();
+        self.renderer.measure_scopes = panels::scopes::drawn(self);
         self.renderer.measure_lab = self.ui.histogram && self.ui.histogram_mode == crate::state::HistogramMode::Lab;
         self.renderer.scope_region = self.ui.scope_region;
         self.renderer.poll(ctx, &mut self.session);
@@ -286,6 +290,12 @@ impl LightcraftApp {
             ctx.request_repaint_after(lightcraft_engine::devices::MAX_AGE);
         } else {
             self.ui.known_cards = None;
+        }
+        // the sidebar starts the checks of the library's files; another library opened drops them, sidebar or not
+        self.caches.drop_other_library_check(self.session.library_generation(), &self.session.media.availability);
+        // (a check that has started gathers its files to the end, sidebar or not)
+        if self.caches.step_file_list(&self.session.catalog, &self.session.media.availability) {
+            ctx.request_repaint();
         }
         self.session.persist_if_dirty();
         self.expire_gestures();
@@ -749,6 +759,8 @@ impl LightcraftApp {
             self.repaint_on_mask_hover_change(&ctx);
             self.update_fullscreen_cursor(&ctx, notice_blocks, pointer_active);
             (self.next_widgets, self.next_widget_hits) = widgets::take_registries(&ctx);
+            // the docking pass, which says so otherwise, doesn't run: no map is drawn, stop fetching its tiles
+            panels::map::tiles::end_frame(&self.session, &ctx);
             self.end_frame(&ctx, t0);
             return;
         }
