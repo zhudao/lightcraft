@@ -337,6 +337,7 @@ impl GrainModel {
             | Process::V37
             | Process::V41
             | Process::V48
+            | Process::V49
                 if draft =>
             {
                 crate::crystal::CrystalGrain::draft(g, px_per_long).map(GrainModel::Crystal)
@@ -360,7 +361,8 @@ impl GrainModel {
             | Process::V31
             | Process::V37
             | Process::V41
-            | Process::V48 => crate::crystal::CrystalGrain::new(g, px_per_long).map(GrainModel::Crystal),
+            | Process::V48
+            | Process::V49 => crate::crystal::CrystalGrain::new(g, px_per_long).map(GrainModel::Crystal),
         }
     }
 }
@@ -1024,7 +1026,8 @@ pub fn base_tone(s: &DevelopSettings, info: &SourceInfo, peak: f32) -> ToneMap {
         | Process::V31
         | Process::V37
         | Process::V41
-        | Process::V48 => match crate::default_tone::for_source(s, info).or(info.camera_tone.filter(|_| info.raw)) {
+        | Process::V48
+        | Process::V49 => match crate::default_tone::for_source(s, info).or(info.camera_tone.filter(|_| info.raw)) {
             Some(curve) => ToneMap::camera_rolloff_hdr(&curve, 0.0, 0.0, 0.0, peak),
             None if crate::light_v3::even_blacks(s, info) => ToneMap::rolloff_hdr(l.contrast, 0.0, 0.0, peak),
             None if info.raw => ToneMap::rolloff_hdr(l.contrast, 0.0, l.blacks, peak),
@@ -1148,13 +1151,19 @@ pub(crate) enum Stop {
     Output,
     Curve,
     Color(crate::colorops::ColorInput),
+    /// The colour entering Color Grading, after the photo's other colour tools.
+    Grading,
 }
 
-/// What a colour probe ([`Stop::Color`]) reads at the photo's colour tools, for the colour `d` that enters them; `None` for
+/// What a colour probe ([`Stop::Color`] or [`Stop::Grading`]) reads at the photo's colour tools, for the colour `d` that enters them; `None` for
 /// a render, and for a mask's Point Color, read further down.
 fn color_probe(stop: Stop, ops: &ColorOps, d: [f32; 3], l_sat: f32, l_hue: f32) -> Option<[f32; 3]> {
     use crate::colorops::ColorInput;
-    let Stop::Color(input) = stop else { return None };
+    let input = match stop {
+        Stop::Color(input) => input,
+        Stop::Grading => return Some(ops.apply(d, l_sat, l_hue)),
+        Stop::Output | Stop::Curve => return None,
+    };
     match input {
         ColorInput::Mixer => Some(d),
         ColorInput::Point => Some(ops.apply(d, 0.0, 0.0)),
@@ -1292,7 +1301,7 @@ fn finish_pixels<const GLOBAL_ONLY: bool, T: Copy + Default + Send>(
 
             // --- colour
             // A colour probe uses the same resolved ops, truncated at its target.
-            // Only the B&W mix follows the mask's saturation and hue.
+            // The B&W mix and Color Grading follow the mask's saturation and hue.
             if let Some(value) = color_probe(stop, &fp.ops, d, l_sat, l_hue) {
                 *px = store(vx_u + x, vy_u + y, value);
                 continue;

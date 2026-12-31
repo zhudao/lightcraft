@@ -1338,13 +1338,15 @@ impl ImportJob {
             if !p.local
                 && let Some(h) = &p.content_hash
             {
-                if let Some(raw) = p.imported_raw_hash() {
-                    self.by_hash.entry(raw.to_owned()).or_insert(Some(p.id));
+                if let Some(raw) = p.imported_raw_hash()
+                    && super::scan::conversion_named_instead(&library, p.id, self.by_hash.get(raw).copied().flatten())
+                {
+                    self.by_hash.insert(raw.to_owned(), Some(p.id));
                 }
-                // Restoring a deleted master updates its same-source virtual copies too.
-                if !p.copy_of.is_some_and(|id| self.restore_sources.contains_key(&id) && self.by_hash.get(h) == Some(&Some(id))) {
-                    // (a virtual copy counts as its original, which the library has)
-                    self.by_hash.insert(h.clone(), Some(super::scan::content_owner(&library, p)));
+                // (a virtual copy counts as its original, which the library has)
+                let owner = super::scan::content_owner(&library, p);
+                if super::scan::named_instead(&library, owner, self.by_hash.get(h).copied().flatten()) {
+                    self.by_hash.insert(h.clone(), Some(owner));
                 }
                 if p.deleted
                     && self.opts.on_deleted == OnDeleted::Restore
@@ -1354,6 +1356,15 @@ impl ImportJob {
                     // (the file's own hash: a Duplicate's stored hash carries a `:dup<id>` suffix its file doesn't)
                     self.restore_sources.insert(p.id, RestoreSource { path: path.clone(), hash: hash.to_owned(), format: p.format.clone() });
                 }
+            }
+        }
+        // Restoring a deleted master updates its same-source virtual copies too, so it is named in the place of one.
+        for master in self.restore_sources.keys() {
+            if let Some(h) = library.photo(*master).and_then(|p| p.content_hash.as_ref())
+                && let Some(Some(owner)) = self.by_hash.get_mut(h)
+                && library.photo(*owner).is_some_and(|p| p.copy_of == Some(*master))
+            {
+                *owner = *master;
             }
         }
         // Review matches path components. A replacement of the same size
@@ -1743,7 +1754,12 @@ impl ImportJob {
                     // (Before shows the import look, which a preset or sidecar can leave out of the settings; a raw that
                     // brings a deleted DNG back is converted anyway: that photo keeps its own settings)
                     let restores = info.content_hash.as_ref().is_some_and(|hash| out.regenerate.contains_key(hash));
-                    let dng = AsDng::of(asked, &info, || !restores && self.scan_reader.uses_infrared(&path, &info, sidecar.as_ref()));
+                    let dng = AsDng::of(
+                        asked,
+                        &info,
+                        || !restores && self.scan_reader.uses_infrared(&path, &info, sidecar.as_ref()),
+                        || !restores && self.scan_reader.uses_camera_offset(&path, &info, sidecar.as_ref()),
+                    );
                     plan.slots.push(Slot::Transfer);
                     // (transfers of one folder and name family can take each other's names, so they never run together)
                     plan.pending_families.insert(family);
